@@ -29,3 +29,31 @@ class WorkerEvent(BaseModel):
     manager_email: str
     effective_date: date     # may be in the future - hire entered now, starts later
     event_type: EventType
+
+
+class System(str, Enum):
+    okta = "okta"
+    google_workspace = "google_workspace"
+    slack = "slack"
+    jira = "jira"
+
+
+class RiskTier(str, Enum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+
+
+class AccessItem(BaseModel):
+    system: System
+    groups: list[str] = []
+    license: str | None = None
+
+
+class AccessPlan(BaseModel):
+    """What Claude proposes. Schema-validated before policy ever sees it."""
+
+    items: list[AccessItem]
+    risk_tier: RiskTier   # advisory only - policy decides approval, never this field
+    rationale: str
+    # No approval_required by design: the model proposes, deterministic policy disposes.
