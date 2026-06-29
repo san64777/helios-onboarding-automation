@@ -5,6 +5,8 @@ approval() decides - in code, never in the model - whether a human must sign off
 Call reconcile() first, then approval() on the cleaned plan.
 """
 
+from dataclasses import dataclass
+
 from .schemas import AccessItem, AccessPlan, RiskTier, System
 
 # Birthright: granted automatically by department, no approval. The auto tier.
@@ -90,3 +92,20 @@ def approval(plan: AccessPlan) -> tuple[bool, list[str]]:
         reasons.append("planner flagged high risk")
 
     return (len(reasons) > 0, reasons)
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The governed result. `plan` is the cleaned plan - the only one safe to provision."""
+
+    plan: AccessPlan
+    warnings: list[str]      # out-of-catalog groups dropped, for the audit trail
+    needs_approval: bool
+    reasons: list[str]
+
+
+def govern(plan: AccessPlan) -> Decision:
+    """The single safe entry point: reconcile THEN approve, so the order can't be wrong."""
+    clean, warnings = reconcile(plan)
+    needs, reasons = approval(clean)
+    return Decision(plan=clean, warnings=warnings, needs_approval=needs, reasons=reasons)
