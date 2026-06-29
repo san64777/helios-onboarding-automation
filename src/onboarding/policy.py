@@ -23,7 +23,7 @@ CATALOG: dict[str, list[AccessItem]] = {
         AccessItem(system=System.jira, groups=["jira-users"]),
     ],
     "Finance": [
-        AccessItem(system=System.okta, groups=["Everyone", "finance-all", "ap-payments"]),
+        AccessItem(system=System.okta, groups=["Everyone", "finance-all"]),
         AccessItem(system=System.google_workspace, license="Business Standard"),
         AccessItem(system=System.slack, groups=["#general", "#finance"]),
         AccessItem(system=System.jira, groups=["jira-users"]),
@@ -33,6 +33,7 @@ CATALOG: dict[str, list[AccessItem]] = {
 # Valid to request, but always route to a human. Survive reconcile; trigger approval.
 PRIVILEGED: set[tuple[System, str]] = {
     (System.okta, "okta-admin"),
+    (System.okta, "ap-payments"),   # money-movement: requestable, never birthright
     (System.okta, "ap-approvers"),
     (System.jira, "jira-administrators"),
     (System.google_workspace, "google-super-admin"),
