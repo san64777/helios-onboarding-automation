@@ -6,10 +6,13 @@ the safety net when the model is unavailable or returns something that will not 
 """
 
 import json
+import logging
 import os
 
 from .policy import CATALOG, PRIVILEGED
 from .schemas import AccessPlan, RiskTier, WorkerEvent
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "claude-sonnet-4-6"  # Sonnet 4.6 for the planning/judgment step
 _TOOL_NAME = "submit_access_plan"
@@ -123,11 +126,13 @@ def propose_plan(worker: WorkerEvent) -> tuple[AccessPlan, str]:
                 None,
             )
             if block is None:
-                break  # no tool call to validate or repair
+                logger.warning("planner: model returned no %s tool call, using fallback", _TOOL_NAME)
+                break
             try:
                 return AccessPlan.model_validate(block.input), source
             except ValidationError as e:
                 # hand the error back once; the loop's second pass is the repair
+                logger.warning("planner: model plan failed validation (%s), repairing: %s", source, e)
                 messages.append({"role": "assistant", "content": response.content})
                 messages.append({"role": "user", "content": [{
                     "type": "tool_result",
@@ -135,8 +140,9 @@ def propose_plan(worker: WorkerEvent) -> tuple[AccessPlan, str]:
                     "is_error": True,
                     "content": f"Plan failed validation: {e}. Correct it and call {_TOOL_NAME} again.",
                 }]})
-    except AnthropicError:
-        pass  # model unavailable / rate-limited / auth error - degrade, never crash onboarding
+    except AnthropicError as e:
+        # degrade, never crash onboarding - but make the reason visible, never silent
+        logger.warning("planner: Claude unavailable (%s), using fallback", type(e).__name__)
 
     return fallback_plan(worker), "fallback"
 
