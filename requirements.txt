@@ -1,0 +1,8 @@
+# Schema validation for the model's output (the core integration seam).
+pydantic>=2.7
+
+# Optional - only needed to call Claude live. The demo runs without it.
+anthropic>=0.40
+
+# Optional - only needed to run the MCP server.
+mcp[cli]>=1.10,<2
