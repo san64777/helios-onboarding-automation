@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from .audit import AuditLog
 from .planner import propose_plan
 from .policy import govern
-from .provisioning import ProvisioningResult, provision_okta
+from .provisioning import ProvisioningResult, provision_app, provision_okta
 from .schemas import System, WorkerEvent
 
 
@@ -28,10 +28,11 @@ class Onboarder:
     """Runs one worker through the pipeline. Holds the shared state (processed store, audit, clients)
     so a replayed event hits the same idempotency store and the trail accumulates across runs."""
 
-    def __init__(self, *, okta, freshservice, planner=propose_plan, approver=None, audit=None,
-                 sleep=time.sleep):
+    def __init__(self, *, okta, freshservice, apps=None, planner=propose_plan, approver=None,
+                 audit=None, sleep=time.sleep):
         self.okta = okta
         self.freshservice = freshservice
+        self.apps = apps or {}            # {System: client} for downstream apps (google/slack/jira)
         self.planner = planner            # (worker) -> (AccessPlan, source); injectable for the demo
         self.approver = approver          # (worker, reasons) -> bool; None means "hold for a human"
         self.audit = audit or AuditLog()
@@ -71,13 +72,18 @@ class Onboarder:
             if item.system == System.okta:
                 result = provision_okta(worker, self.okta, processed=self.processed,
                                         freshservice=self.freshservice, sleep=self.sleep)
-                results.append(result)
-                status = "failed" if result.status == "dead-lettered" else "ok"
-                log.record(actor="okta", action=result.status, target=worker.wid, status=status,
-                           correlation_id=cid, detail=result.detail)
+            elif item.system in self.apps:
+                result = provision_app(worker, item.system.value, self.apps[item.system],
+                                       processed=self.processed, freshservice=self.freshservice,
+                                       sleep=self.sleep)
             else:
                 log.record(actor=item.system.value, action="not_wired", target=worker.wid, status="ok",
                            correlation_id=cid, detail="integration spec'd, not wired in this slice")
+                continue
+            results.append(result)
+            status = "failed" if result.status == "dead-lettered" else "ok"
+            log.record(actor=item.system.value, action=result.status, target=worker.wid, status=status,
+                       correlation_id=cid, detail=result.detail)
 
         # 5. NOTIFY - final state
         final = "dead_lettered" if any(r.status == "dead-lettered" for r in results) else "completed"

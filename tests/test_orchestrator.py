@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from onboarding.mocks import MockFreshservice, MockOkta  # noqa: E402
+from onboarding.mocks import MockFreshservice, MockOkta, MockSaaS  # noqa: E402
 from onboarding.orchestrator import Onboarder  # noqa: E402
 from onboarding.schemas import AccessItem, AccessPlan, RiskTier, System, WorkerEvent  # noqa: E402
 
@@ -68,6 +68,26 @@ class Orchestrator(unittest.TestCase):
         r = o.onboard(_worker())
         self.assertEqual(r.status, "dead_lettered")
         self.assertEqual(len(o.freshservice.tickets), 1)
+
+    def test_all_four_systems_provisioned(self):
+        apps = {System.google_workspace: MockSaaS("google_workspace"),
+                System.slack: MockSaaS("slack"),
+                System.jira: MockSaaS("jira")}
+        o = Onboarder(okta=MockOkta(), freshservice=MockFreshservice(), apps=apps, sleep=_no_sleep)
+        r = o.onboard(_worker())
+        provisioned = {x.system for x in r.results if x.status == "provisioned"}
+        self.assertEqual(provisioned, {"okta", "google_workspace", "slack", "jira"})
+        self.assertEqual(r.status, "completed")
+
+    def test_partial_failure_dead_letters_but_apps_succeed(self):
+        apps = {System.google_workspace: MockSaaS("google_workspace"),
+                System.slack: MockSaaS("slack"),
+                System.jira: MockSaaS("jira")}
+        o = Onboarder(okta=MockOkta(fail_transient=99), freshservice=MockFreshservice(),
+                      apps=apps, sleep=_no_sleep)
+        r = o.onboard(_worker())
+        self.assertEqual(r.status, "dead_lettered")                    # okta failed
+        self.assertTrue(any(x.system == "slack" and x.status == "provisioned" for x in r.results))
 
     def test_audit_threaded_by_one_correlation_id(self):
         o = _make()

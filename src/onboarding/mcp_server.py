@@ -18,9 +18,9 @@ from dataclasses import asdict
 
 from mcp.server.fastmcp import FastMCP
 
-from .mocks import MockFreshservice, MockOkta
+from .mocks import MockFreshservice, MockOkta, MockSaaS
 from .orchestrator import Onboarder
-from .schemas import WorkerEvent
+from .schemas import System, WorkerEvent
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)  # stderr only, never stdout
 logger = logging.getLogger("provisioning-mcp")
@@ -30,7 +30,10 @@ mcp = FastMCP("provisioning-mcp")
 # Shared service state - holds the real clients out of the LLM's reach (mocks here, real SDKs in prod).
 _okta = MockOkta()
 _freshservice = MockFreshservice()
-_onboarder = Onboarder(okta=_okta, freshservice=_freshservice)
+_apps = {System.google_workspace: MockSaaS("google_workspace"),
+         System.slack: MockSaaS("slack"),
+         System.jira: MockSaaS("jira")}
+_onboarder = Onboarder(okta=_okta, freshservice=_freshservice, apps=_apps)
 
 
 def _seed_worker(wid, dept, title):
