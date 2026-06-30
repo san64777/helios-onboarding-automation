@@ -37,6 +37,31 @@ class MockOkta:
         return user
 
 
+class MockSaaS:
+    """Mimics a downstream app (Google Workspace / Slack / Jira): create_account, 409 on a
+    duplicate, configurable transient/permanent failure. Stands in for the app API or SCIM endpoint."""
+
+    def __init__(self, system: str, *, fail_transient: int = 0, fail_permanent: bool = False):
+        self.system = system
+        self._accounts: dict[str, dict] = {}
+        self._fail_transient = fail_transient
+        self._fail_permanent = fail_permanent
+        self._attempts = 0
+
+    def create_account(self, account: dict) -> dict:
+        if self._fail_permanent:
+            raise PermanentError(f"400 invalid account for {self.system}")
+        if self._attempts < self._fail_transient:
+            self._attempts += 1
+            raise TransientError(f"503 {self.system} unavailable")
+        email = account["email"]
+        if email in self._accounts:
+            raise AlreadyExists(f"409 {self.system} account {email} already exists")
+        rec = {"id": f"{self.system}-{len(self._accounts) + 1:04d}", "account": account}
+        self._accounts[email] = rec
+        return rec
+
+
 class MockFreshservice:
     """Mimics Freshservice ticket creation - the dead-letter / escalation sink."""
 

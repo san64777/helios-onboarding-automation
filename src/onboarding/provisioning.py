@@ -57,26 +57,49 @@ def _okta_profile(worker: WorkerEvent) -> dict:
             "email": worker.work_email, "login": worker.work_email}
 
 
-def provision_okta(worker: WorkerEvent, okta, *, processed: set, freshservice,
-                   attempts: int = 3, sleep=time.sleep) -> ProvisioningResult:
-    """Idempotently create+activate the Okta user; retry transient, dead-letter on persistent failure."""
-    key = idempotency_key(worker.wid, "okta", "create_user")
-    if key in processed:                       # check-then-create: our own idempotency store
-        return ProvisioningResult("okta", "skipped", "already provisioned (idempotent)", key)
+def _account(worker: WorkerEvent) -> dict:
+    """A generic SCIM-style account payload for a downstream app (Google / Slack / Jira)."""
+    return {"email": worker.work_email, "name": worker.full_name, "department": worker.department}
+
+
+def _provision(worker: WorkerEvent, system: str, action: str, create, describe, *,
+               processed: set, freshservice, attempts: int = 3, sleep=time.sleep) -> ProvisioningResult:
+    """The shared reliability flow for any system: check-then-create (idempotent), retry transient,
+    treat 409 as success, dead-letter on persistent failure. Never deletes a created account."""
+    key = idempotency_key(worker.wid, system, action)
+    if key in processed:                       # our own idempotency store
+        return ProvisioningResult(system, "skipped", "already provisioned (idempotent)", key)
 
     try:
         try:
-            user = retry_with_backoff(lambda: okta.create_user(_okta_profile(worker)),
-                                      attempts=attempts, sleep=sleep)
-            detail = f"created+activated user {user['id']}"
+            resource = retry_with_backoff(create, attempts=attempts, sleep=sleep)
+            detail = describe(resource)
         except AlreadyExists:                  # catch-409-and-fetch: also idempotent
-            detail = "user already exists (409), treated as success"
+            detail = "already exists (409), treated as success"
         processed.add(key)
-        return ProvisioningResult("okta", "provisioned", detail, key)
+        return ProvisioningResult(system, "provisioned", detail, key)
     except (TransientError, PermanentError) as e:
         ticket = freshservice.open_ticket(
-            subject=f"Onboarding failed: Okta provisioning for {worker.full_name} ({worker.wid})",
-            description=(f"Okta create_user failed after retries: {e}. "
+            subject=f"Onboarding failed: {system} provisioning for {worker.full_name} ({worker.wid})",
+            description=(f"{system} {action} failed after retries: {e}. "
                          "Worker marked partially provisioned and resumable; no account deleted."),
         )
-        return ProvisioningResult("okta", "dead-lettered", f"ticket #{ticket['id']}: {e}", key)
+        return ProvisioningResult(system, "dead-lettered", f"ticket #{ticket['id']}: {e}", key)
+
+
+def provision_okta(worker: WorkerEvent, okta, *, processed: set, freshservice,
+                   attempts: int = 3, sleep=time.sleep) -> ProvisioningResult:
+    """Idempotently create+activate the Okta user (the identity master)."""
+    return _provision(worker, "okta", "create_user",
+                      lambda: okta.create_user(_okta_profile(worker)),
+                      lambda user: f"created+activated user {user['id']}",
+                      processed=processed, freshservice=freshservice, attempts=attempts, sleep=sleep)
+
+
+def provision_app(worker: WorkerEvent, system: str, client, *, processed: set, freshservice,
+                  attempts: int = 3, sleep=time.sleep) -> ProvisioningResult:
+    """Idempotently provision a downstream app account (Google Workspace / Slack / Jira)."""
+    return _provision(worker, system, "create",
+                      lambda: client.create_account(_account(worker)),
+                      lambda rec: f"created {system} account {rec['id']}",
+                      processed=processed, freshservice=freshservice, attempts=attempts, sleep=sleep)

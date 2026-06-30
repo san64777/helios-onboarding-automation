@@ -10,9 +10,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from onboarding.mocks import MockFreshservice, MockOkta  # noqa: E402
+from onboarding.mocks import MockFreshservice, MockOkta, MockSaaS  # noqa: E402
 from onboarding.provisioning import (  # noqa: E402
-    PermanentError, provision_okta, retry_with_backoff, idempotency_key,
+    PermanentError, provision_app, provision_okta, retry_with_backoff, idempotency_key,
 )
 from onboarding.schemas import WorkerEvent  # noqa: E402
 
@@ -86,6 +86,26 @@ class Provisioning(unittest.TestCase):
 
     def test_idempotency_key_shape(self):
         self.assertEqual(idempotency_key("W1", "okta", "create_user"), "W1:okta:create_user")
+
+    # downstream apps (google / slack / jira) reuse the same reliability primitive
+    def test_app_create_success(self):
+        r = provision_app(_worker(), "slack", MockSaaS("slack"),
+                          processed=self.processed, freshservice=self.fs, sleep=_no_sleep)
+        self.assertEqual((r.system, r.status), ("slack", "provisioned"))
+        self.assertEqual(self.fs.tickets, [])
+
+    def test_app_409_treated_as_success(self):
+        client = MockSaaS("jira")
+        client.create_account({"email": "jane@helioshr.com", "name": "Jane Rivera", "department": "Engineering"})
+        r = provision_app(_worker(), "jira", client, processed=set(), freshservice=self.fs, sleep=_no_sleep)
+        self.assertEqual(r.status, "provisioned")
+        self.assertIn("409", r.detail)
+
+    def test_app_transient_exhausted_dead_letters(self):
+        r = provision_app(_worker(), "google_workspace", MockSaaS("google_workspace", fail_transient=99),
+                          processed=self.processed, freshservice=self.fs, attempts=3, sleep=_no_sleep)
+        self.assertEqual(r.status, "dead-lettered")
+        self.assertEqual(len(self.fs.tickets), 1)
 
 
 if __name__ == "__main__":
