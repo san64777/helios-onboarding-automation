@@ -19,14 +19,15 @@ flowchart TD
     HUM -->|"approved"| PROV
     HUM -->|"rejected or timeout"| DL
 
-    PROV -->|"3. execute"| MCP["MCP server - governed gateway, creds out of the LLM<br/>exposes tools: get_worker, onboard_worker, get_onboarding_status, open_ticket"]
-    MCP --> OKTA["Okta create+activate - identity master"]
-    MCP --> OTHERS["Google Workspace / Slack / Jira - downstream apps"]
+    PROV -->|"3. execute (direct app / SCIM clients)"| OKTA["Okta create+activate - identity master"]
+    PROV --> OTHERS["Google Workspace / Slack / Jira - downstream apps"]
     PROV -->|"persistent failure"| DL["Dead-letter - Freshservice ticket, mark resumable, never auto-delete"]
 
     ORC --> AUD["Append-only audit log - one correlation_id per run; event, plan, decision, approvals, tool calls, result"]
 
-    ADMIN["IT admin in Claude Desktop / Cursor"] -->|"same governed tools"| MCP
+    MCP["MCP server (front door) - exposes get_worker, onboard_worker, get_onboarding_status, open_ticket<br/>reuses the SAME governed pipeline; real creds out of the LLM"]
+    ADMIN["IT admin in Claude Desktop / Cursor"] --> MCP
+    MCP -->|"runs the same governed flow"| ORC
 ```
 
 ## How to read it
@@ -43,8 +44,10 @@ flowchart TD
 - **Provisioning is idempotent and forward-progress.** A replayed event does not double-provision;
   persistent failure dead-letters to a ticket and marks the worker resumable rather than deleting
   the accounts already created.
-- **The MCP server is one governed gateway, two consumers.** It exposes four tools - `get_worker`,
-  `onboard_worker`, `get_onboarding_status`, `open_ticket`. The automated pipeline and a human in
-  Claude Desktop call the *same* audited, approval-gated tools. No AI client ever holds raw creds.
+- **The MCP server is a front door, not an egress gateway.** It exposes four tools - `get_worker`,
+  `onboard_worker`, `get_onboarding_status`, `open_ticket` - that re-run the *same* governed pipeline
+  the Workday trigger runs (the same plan, policy, approval, provisioning, and audit). A human in
+  Claude Desktop and the automated trigger therefore share one governed path, and no AI client ever
+  holds raw creds. Provisioning itself talks to the app clients directly, not through the MCP server.
 - **Everything is audited.** One append-only trail per onboarding answers "who granted this access,
   why, and when."
