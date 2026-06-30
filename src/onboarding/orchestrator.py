@@ -66,7 +66,7 @@ class Onboarder:
             log.record(actor="approver", action="approved", target=worker.wid, status="ok",
                        correlation_id=cid, detail="human approved")
 
-        # 4. PROVISION - only the reconciled, approved plan; only Okta is wired in this slice
+        # 4. PROVISION - only the reconciled, approved plan; Okta as identity master, the rest as apps
         results: list[ProvisioningResult] = []
         for item in decision.plan.items:
             if item.system == System.okta:
@@ -77,8 +77,8 @@ class Onboarder:
                                        processed=self.processed, freshservice=self.freshservice,
                                        sleep=self.sleep)
             else:
-                log.record(actor=item.system.value, action="not_wired", target=worker.wid, status="ok",
-                           correlation_id=cid, detail="integration spec'd, not wired in this slice")
+                log.record(actor=item.system.value, action="no_client", target=worker.wid, status="ok",
+                           correlation_id=cid, detail="no provisioning client injected for this system")
                 continue
             results.append(result)
             status = "failed" if result.status == "dead-lettered" else "ok"
