@@ -19,7 +19,7 @@ flowchart TD
     HUM -->|"approved"| PROV
     HUM -->|"rejected or timeout"| DL
 
-    PROV -->|"3. execute"| MCP["MCP server - governed tool gateway, real creds out of the LLM"]
+    PROV -->|"3. execute"| MCP["MCP server - governed gateway, creds out of the LLM<br/>exposes tools: get_worker, onboard_worker, get_onboarding_status, open_ticket"]
     MCP --> OKTA["Okta create+activate - identity master"]
     MCP --> OTHERS["Google Workspace / Slack / Jira - downstream apps"]
     PROV -->|"persistent failure"| DL["Dead-letter - Freshservice ticket, mark resumable, never auto-delete"]
@@ -43,7 +43,8 @@ flowchart TD
 - **Provisioning is idempotent and forward-progress.** A replayed event does not double-provision;
   persistent failure dead-letters to a ticket and marks the worker resumable rather than deleting
   the accounts already created.
-- **The MCP server is one governed gateway, two consumers.** The automated pipeline and a human in
+- **The MCP server is one governed gateway, two consumers.** It exposes four tools - `get_worker`,
+  `onboard_worker`, `get_onboarding_status`, `open_ticket`. The automated pipeline and a human in
   Claude Desktop call the *same* audited, approval-gated tools. No AI client ever holds raw creds.
 - **Everything is audited.** One append-only trail per onboarding answers "who granted this access,
   why, and when."
