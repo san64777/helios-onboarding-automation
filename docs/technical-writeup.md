@@ -43,8 +43,9 @@ description.
 
 **SCIM via Okta is the intended provisioning pattern.** Driving provisioning through Okta as the
 identity master means managing identity in one place rather than calling five app APIs directly;
-direct app APIs are the fallback. The prototype wires Okta create+activate against a real-shaped
-mock and specifies the rest.
+direct app APIs are the fallback. The prototype provisions all four systems against real-shaped
+mocks (Okta create+activate as the master, Google Workspace / Slack / Jira as downstream apps);
+swapping the mocks for the live APIs and SCIM-via-Okta is the remaining step.
 
 **Workday has no generic webhook.** This is stated honestly: the adapter simulates a Business-
 Process outbound push or scheduled Reports-as-a-Service polling, is effective-date aware, and
@@ -70,13 +71,15 @@ answers "who granted this access, why, and when" for any grant and feeds access 
 
 ## What is wired vs specified
 
-**Wired:** schemas, the Claude planner (live + offline), the policy engine, idempotent Okta
-provisioning with retry and dead-letter, the audit log, the orchestrator, and the MCP server. 29
-unit tests pass; `python -m onboarding.run` runs four scenarios end to end offline.
+**Wired:** schemas, the Claude planner (live + offline), the policy engine, idempotent provisioning
+across all four systems (Okta plus Google Workspace / Slack / Jira) with retry and dead-letter, the
+audit log, the orchestrator, and the MCP server. 34 unit tests pass; `python -m onboarding.run` runs
+four scenarios end to end offline, including a partial-failure case where one system dead-letters
+while the others still provision.
 
-**Specified, not wired (if I had another day):** live Google / Slack / Jira integrations, the
-importable n8n workflow, the Mover and Leaver lifecycle, scheduled drift reconciliation and access
-recertification, a secrets vault, and observability dashboards.
+**Specified, not wired (if I had another day):** swapping the real-shaped mocks for the live app
+APIs and SCIM-via-Okta, the importable n8n workflow, the Mover and Leaver lifecycle, scheduled drift
+reconciliation and access recertification, a secrets vault, and observability dashboards.
 
 ## What changes at scale
 

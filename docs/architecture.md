@@ -20,8 +20,8 @@ flowchart TD
     HUM -->|"rejected or timeout"| DL
 
     PROV -->|"3. execute"| MCP["MCP server - governed tool gateway, real creds out of the LLM"]
-    MCP --> OKTA["Okta create+activate - wired"]
-    MCP -.->|"specified, not wired"| OTHERS["Google Workspace / Slack / Jira"]
+    MCP --> OKTA["Okta create+activate - identity master"]
+    MCP --> OTHERS["Google Workspace / Slack / Jira - downstream apps"]
     PROV -->|"persistent failure"| DL["Dead-letter - Freshservice ticket, mark resumable, never auto-delete"]
 
     ORC --> AUD["Append-only audit log - one correlation_id per run; event, plan, decision, approvals, tool calls, result"]

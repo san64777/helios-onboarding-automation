@@ -25,10 +25,10 @@ PYTHONPATH=src python -m onboarding.run
 
 This runs four scenarios end to end and prints the append-only audit trail for each:
 
-1. **Clean joiner** - Engineering birthright, auto-approved, provisioned.
+1. **Clean joiner** - Engineering birthright, auto-approved, provisioned across all four systems (Okta, Google Workspace, Slack, Jira).
 2. **Privileged** - a plan touching `okta-admin` is **held for a human**; provisioning never starts.
-3. **Replay** - the same hire event arrives twice; the second pass is idempotent (no duplicate account).
-4. **Forced failure** - Okta keeps failing; we retry, then **dead-letter** to a Freshservice ticket and mark the worker resumable (we never delete an account we created).
+3. **Replay** - the same hire event arrives twice; the second pass is idempotent (no duplicate accounts).
+4. **Partial failure** - Okta keeps failing; we retry, then **dead-letter** to a Freshservice ticket while the other apps still provision, and mark the worker resumable (we never delete an account we created).
 
 ## Tests
 
@@ -36,8 +36,9 @@ This runs four scenarios end to end and prints the append-only audit trail for e
 PYTHONPATH=src python -m unittest discover -s tests
 ```
 
-29 tests covering the model-output validation + repair loop, provisioning reliability (retry,
-idempotency, 409-as-success, dead-letter), the append-only audit log, and the four orchestrator flows.
+34 tests covering the model-output validation + repair loop, provisioning reliability (retry,
+idempotency, 409-as-success, dead-letter) across systems, the append-only audit log, and the
+orchestrator flows.
 
 ## Optional: the live Claude planner
 
@@ -68,14 +69,15 @@ audited, approval-gated actions the pipeline does - without ever holding raw Okt
 
 **Wired and runnable (the vertical slice):** the Pydantic contracts, the Claude planner (live +
 offline fallback), the deterministic policy engine (reconcile + approval + the `govern` entry
-point), idempotent Okta provisioning with retry/backoff and dead-letter, the append-only audit
-log, the orchestrator state machine, and the MCP server. Okta is provisioned against a real-shaped
-mock.
+point), idempotent provisioning across all four systems (Okta create+activate as the identity
+master, Google Workspace / Slack / Jira as downstream apps) with retry/backoff and dead-letter, the
+append-only audit log, the orchestrator state machine, and the MCP server. All four are provisioned
+against real-shaped mocks (no live credentials, as the brief expects).
 
-**Specified, not wired (the honest cut-list - "if I had another day"):** the live Google / Slack /
-Jira integrations, the importable n8n workflow JSON, the Mover and Leaver lifecycle paths, the
-scheduled drift reconciliation and access recertification, a secrets vault, and observability
-dashboards. Each is named in the technical writeup.
+**Specified, not wired (the honest cut-list - "if I had another day"):** swapping the mocks for the
+live app APIs and SCIM-via-Okta, the importable n8n workflow JSON, the Mover and Leaver lifecycle
+paths, the scheduled drift reconciliation and access recertification, a secrets vault, and
+observability dashboards. Each is named in the technical writeup.
 
 ## Documents
 
@@ -99,7 +101,7 @@ src/onboarding/
   policy.py         deterministic governance (reconcile, approval, govern)
   planner.py        the Claude Access Planner (live + offline fallback)
   provisioning.py   idempotent provisioning with retry + dead-letter
-  mocks.py          real-shaped Okta / Freshservice fakes
+  mocks.py          real-shaped Okta / app (Google/Slack/Jira) / Freshservice fakes
   audit.py          append-only audit log
   orchestrator.py   the pipeline state machine
   run.py            the runnable demo
