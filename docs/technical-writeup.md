@@ -45,7 +45,12 @@ description.
 identity master means managing identity in one place rather than calling five app APIs directly;
 direct app APIs are the fallback. The prototype provisions all four systems against real-shaped
 mocks (Okta create+activate as the master, Google Workspace / Slack / Jira as downstream apps);
-swapping the mocks for the live APIs and SCIM-via-Okta is the remaining step.
+swapping the mocks for the live APIs and SCIM-via-Okta is the remaining step. One honest
+consequence: the prototype demonstrates the **direct-API** topology, where each app provisions
+independently, which is exactly why the partial-failure scenario can dead-letter Okta while Slack,
+Google, and Jira still succeed. Under true SCIM-via-Okta, Okta is upstream of the others, so an Okta
+failure would block downstream provisioning entirely - a different failure topology we would design
+for explicitly (provision Okta first, then gate the rest on its success).
 
 **Workday has no generic webhook.** This is stated honestly: the adapter simulates a Business-
 Process outbound push or scheduled Reports-as-a-Service polling, is effective-date aware, and
@@ -54,7 +59,10 @@ dedupes replays.
 ## Reliability and data integrity
 
 - **Idempotency** on a stable `wid:system:action` key plus catching the provider's 409, so a
-  replayed hire event cannot create a duplicate account.
+  replayed hire event cannot create a duplicate account. Honest limit: in the prototype the
+  processed-key store is an in-memory set per orchestrator instance, so it dedupes only within one
+  process lifetime; a replay after a restart falls back on the provider 409. Production persists the
+  keys (the audit log already records them, or a small KV table) so idempotency survives restarts.
 - **Retries** of transient errors (429/5xx/timeout) with capped exponential backoff; permanent
   errors (4xx) are never retried.
 - **Saga with forward-progress, not rollback.** Onboarding is a multi-system transaction with no
@@ -69,11 +77,19 @@ threaded by one correlation id. Records are immutable once written and the log e
 and a read-only snapshot, so it is append-only by construction (a WORM store in production). This
 answers "who granted this access, why, and when" for any grant and feeds access recertification.
 
+**The approval gate is a synchronous hold in the prototype.** When a plan needs a human, the run
+returns `held_for_approval` and provisioning does not start. There is no durable held state or resume
+token in the prototype, so a held worker is re-planned on the next invocation rather than resumed
+from the approval. Production models this with n8n Send-and-Wait: a durable Wait node persists the
+held state, a resume entry point continues from the human's decision, and a timeout escalates to a
+ticket. The architecture diagram shows that target (rejected or timeout to dead-letter); the
+prototype implements the gate, not yet the durable wait.
+
 ## What is wired vs specified
 
 **Wired:** schemas, the Claude planner (live + offline), the policy engine, idempotent provisioning
 across all four systems (Okta plus Google Workspace / Slack / Jira) with retry and dead-letter, the
-audit log, the orchestrator, and the MCP server. 34 unit tests pass; `python -m onboarding.run` runs
+audit log, the orchestrator, and the MCP server. 46 unit tests pass; `python -m onboarding.run` runs
 four scenarios end to end offline, including a partial-failure case where one system dead-letters
 while the others still provision.
 

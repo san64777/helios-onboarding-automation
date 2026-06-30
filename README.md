@@ -36,7 +36,8 @@ This runs four scenarios end to end and prints the append-only audit trail for e
 PYTHONPATH=src python -m unittest discover -s tests
 ```
 
-34 tests covering the model-output validation + repair loop, provisioning reliability (retry,
+46 tests covering the model-output validation + repair loop, the governance engine (the ap-payments
+regression, SoD, the reconcile guardrail for groups and licenses), provisioning reliability (retry,
 idempotency, 409-as-success, dead-letter) across systems, the append-only audit log, and the
 orchestrator flows.
 
@@ -107,5 +108,5 @@ src/onboarding/
   orchestrator.py   the pipeline state machine
   run.py            the runnable demo
   mcp_server.py     the governed MCP tool gateway
-tests/              29 unit tests
+tests/              46 unit tests
 ```
