@@ -82,6 +82,7 @@ observability dashboards. Each is named in the technical writeup.
 ## Documents
 
 - [docs/architecture.md](docs/architecture.md) - architecture diagram
+- [docs/llm-examples.md](docs/llm-examples.md) - live Claude vs the deterministic fallback (where the LLM earns its place)
 - [docs/technical-writeup.md](docs/technical-writeup.md) - technical writeup
 - [docs/executive-summary.md](docs/executive-summary.md) - executive summary for non-technical owners
 - [docs/ai-usage-statement.md](docs/ai-usage-statement.md) - AI usage statement
