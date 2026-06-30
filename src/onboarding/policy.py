@@ -47,7 +47,7 @@ SOD_CONFLICTS: list[tuple[str, str]] = [
 ]
 
 
-def _allowlist() -> set[tuple[System, str]]:
+def _group_allowlist() -> set[tuple[System, str]]:
     """Every (system, group) policy permits: birthright plus requestable-privileged."""
     allowed = set(PRIVILEGED)
     for items in CATALOG.values():
@@ -57,17 +57,41 @@ def _allowlist() -> set[tuple[System, str]]:
     return allowed
 
 
+def _license_allowlist() -> set[tuple[System, str]]:
+    """Every (system, license) the catalog permits. A license is an entitlement too, so the
+    same guardrail that drops a hallucinated group must drop a hallucinated license."""
+    return {(item.system, item.license)
+            for items in CATALOG.values()
+            for item in items
+            if item.license is not None}
+
+
 def reconcile(plan: AccessPlan) -> tuple[AccessPlan, list[str]]:
-    """Drop any (system, group) not in the allowlist. The guardrail vs a hallucinated grant."""
-    allowed = _allowlist()
+    """Drop any group OR license not in the catalog, and any item left with nothing.
+
+    The guardrail against a hallucinated entitlement - and a license is an entitlement (it carries
+    cost and capability), so we validate it the same way we validate groups.
+    """
+    allowed_groups = _group_allowlist()
+    allowed_licenses = _license_allowlist()
     warnings: list[str] = []
     clean_items: list[AccessItem] = []
     for item in plan.items:
-        kept = [g for g in item.groups if (item.system, g) in allowed]
+        kept = [g for g in item.groups if (item.system, g) in allowed_groups]
         for g in item.groups:
-            if (item.system, g) not in allowed:
+            if (item.system, g) not in allowed_groups:
                 warnings.append(f"dropped out-of-catalog group {item.system.value}:{g}")
-        clean_items.append(item.model_copy(update={"groups": kept}))
+
+        license = item.license
+        if license is not None and (item.system, license) not in allowed_licenses:
+            warnings.append(f"dropped out-of-catalog license {item.system.value}:{license}")
+            license = None
+
+        if not kept and license is None:                  # nothing survived - drop the empty item
+            warnings.append(f"dropped empty item for {item.system.value}")
+            continue
+
+        clean_items.append(item.model_copy(update={"groups": kept, "license": license}))
     return plan.model_copy(update={"items": clean_items}), warnings
 
 
