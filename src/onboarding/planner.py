@@ -97,7 +97,13 @@ def propose_plan(worker: WorkerEvent) -> tuple[AccessPlan, str]:
     if not api_key:
         return fallback_plan(worker), "fallback"
 
-    from anthropic import Anthropic, AnthropicError
+    try:
+        from anthropic import Anthropic, AnthropicError
+    except ImportError:
+        # the SDK is optional (see requirements.txt); a key set without it must not crash onboarding
+        logger.warning("planner: anthropic SDK not installed, using fallback")
+        return fallback_plan(worker), "fallback"
+
     from pydantic import ValidationError
 
     client = Anthropic(api_key=api_key)

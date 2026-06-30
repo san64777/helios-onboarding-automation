@@ -91,6 +91,13 @@ class PlannerControlFlow(unittest.TestCase):
             plan, source = propose_plan(_worker())
         self.assertEqual(source, "fallback")
 
+    def test_missing_sdk_falls_back(self):
+        # key present but the optional anthropic SDK not importable -> must not crash onboarding
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), \
+                patch.dict(sys.modules, {"anthropic": None}):
+            plan, source = propose_plan(_worker())
+        self.assertEqual(source, "fallback")
+
 
 if __name__ == "__main__":
     unittest.main()
