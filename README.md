@@ -4,7 +4,8 @@ When a new hire goes active in Workday, this system provisions their accounts an
 the SaaS stack (Okta, Google Workspace, Slack, Jira) and opens a Freshservice ticket on failure.
 Claude **proposes** the access plan; deterministic policy **disposes** (validates it and decides
 whether a human must approve); deterministic orchestration **executes** it idempotently, with a
-full audit trail. Built as the take-home for BetterUp's "AI Automation & Integration Engineer" role.
+full audit trail. It is a runnable reference prototype of governed, bounded AI automation, not a
+production deployment.
 
 ## The thesis (the one idea everything follows from)
 
@@ -78,10 +79,10 @@ dashboards. Each is named in the technical writeup.
 
 ## Documents
 
-- [docs/architecture.md](docs/architecture.md) - architecture diagram (D1)
-- [docs/technical-writeup.md](docs/technical-writeup.md) - technical writeup (D2)
-- [docs/executive-summary.md](docs/executive-summary.md) - executive summary for non-technical owners (D4)
-- [docs/ai-usage-statement.md](docs/ai-usage-statement.md) - AI usage statement (D5)
+- [docs/architecture.md](docs/architecture.md) - architecture diagram
+- [docs/technical-writeup.md](docs/technical-writeup.md) - technical writeup
+- [docs/executive-summary.md](docs/executive-summary.md) - executive summary for non-technical owners
+- [docs/ai-usage-statement.md](docs/ai-usage-statement.md) - AI usage statement
 
 ## Stack
 
